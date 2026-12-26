@@ -48,6 +48,25 @@ a:hover {
     text-decoration: underline;
 }
 
+.url-note {
+    margin: 4px 0 14px;
+    font-size: 13px;
+    line-height: 1.5;
+    color: #9aa4b2;
+}
+
+.url-note.warn {
+    color: #f5c26b;
+}
+
+.url-note.ok {
+    color: #7ee787;
+}
+
+.url-note.error {
+    color: #ff7b72;
+}
+
 .output, .copy-btn {
     margin-top: 20px;
     padding: 15px;
@@ -81,7 +100,7 @@ a:hover {
 
 #head-preview {
     display: block;
-    margin: 20px auto;
+    margin: 20px auto 8px;
     width: 64px;
     height: 64px;
     background-color: #3a3f4b;
@@ -99,10 +118,49 @@ a:hover {
     align-items: center;
 }
 
+#head-container canvas {
+    display: block;
+    cursor: grab;
+    touch-action: none;
+}
+
+#head-container canvas:active {
+    cursor: grabbing;
+}
+
+.preview-status {
+    margin: 6px 0;
+    font-size: 13px;
+    color: #f5c26b;
+    text-align: center;
+}
+
+.preview-controls {
+    display: flex;
+    gap: 10px;
+    margin: 8px 0 4px;
+}
+
+.preview-controls button {
+    appearance: none;
+    padding: 6px 12px;
+    border: 1px solid #61dafb;
+    border-radius: 5px;
+    background-color: #3a3f4b;
+    color: #61dafb;
+    font-family: inherit;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+.preview-controls button:hover {
+    background-color: #454b59;
+}
+
 .skin-url-row {
     display: flex;
     gap: 10px;
-    margin: 10px 0;
+    margin: 10px 0 4px;
 }
 
 .skin-url-row input[type="text"] {
@@ -140,4 +198,19 @@ a:hover {
 
 .file:hover {
     background-color: #21a1f1;
+}
+
+.drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(40, 44, 52, 0.88);
+    border: 3px dashed #61dafb;
+    color: #61dafb;
+    font-size: 22px;
+    font-weight: bold;
+    pointer-events: none;
 }

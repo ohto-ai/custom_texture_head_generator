@@ -1,17 +1,23 @@
 # Minecraft 自定义纹理头颅生成器
 
-一个用于生成 Minecraft 自定义纹理头颅 `give` 命令的小工具。输入皮肤纹理 URL 或上传本地 PNG，即可在网页中预览 3D 头颅模型并生成适用于 Java 版 1.13–1.20 的命令。
+一个用于生成 Minecraft 自定义纹理头颅 `give` 命令的小工具。输入皮肤纹理 URL 或上传本地 PNG，即可在网页中预览 3D 头颅模型并生成适用于 Java 版 1.13–1.21.x 的命令（NBT 与 1.20.5+ 物品组件两种格式）。
 
 ![screenshot](img/cap.png)
 
 ## 功能
 
 - 输入目标选择器（默认 `@p`）、玩家名、皮肤纹理 URL
-- 上传本地 PNG 皮肤，按 MD5 去重保存到 Cloudflare R2 并返回可访问的纹理地址
-- 使用 three.js 实时预览头颅 3D 模型
-- 生成原版 / Paper 两种 `give` 命令
+- 支持 Minecraft 1.13–1.20（NBT）与 1.20.5+ / 1.21（物品组件）两种命令格式
+- 头颅 UUID 由纹理内容确定性生成（`UUID.nameUUIDFromBytes` 算法），避免客户端按 UUID 缓存导致的多个头颅串皮肤问题
+- 可直接粘贴纹理 Base64 `Value`、纹理 JSON 或 Mojang profile JSON，自动解析出纹理 URL（profile 还会自动填入玩家名）
+- 输入框下方实时提示纹理域名是否在客户端信任白名单内
+- 上传本地 PNG 皮肤，按 MD5 去重保存到 Cloudflare R2 并返回可访问的纹理地址；支持按钮选择、拖放文件或直接粘贴剪贴板图片
+- 使用 three.js 实时预览头颅 3D 模型；支持拖拽旋转、滚轮/双指缩放、自动旋转开关与重置视角，预览离屏或页面隐藏时自动暂停渲染
+- 生成原版 / Paper 两种 `give` 命令（分享链接会保留所选版本格式）
 - 一键复制命令
 - 健康检查接口，便于部署监控
+
+> 生成的命令约 300–360 字符，超过聊天栏 256 字符限制，请粘贴到命令方块、函数文件或服务器控制台中使用。
 
 ## 在线使用
 
@@ -109,10 +115,10 @@ package.json                npm 脚本与 wrangler 依赖
 worker/src/index.js         Worker 后端（上传 / 纹理 / 健康检查）
 static/index.html           前端页面
 static/scripts/app.js       页面逻辑：事件绑定、命令生成、复制、健康检查
-static/scripts/command.js   give 命令与 SNBT / Base64 构造
-static/scripts/skin-url.js  皮肤 URL 解析与查询参数同步
-static/scripts/preview.js   2D / 3D 头颅预览
-static/scripts/upload.js    上传逻辑
+static/scripts/command.js   give 命令、UUID 派生与 SNBT / Base64 构造
+static/scripts/skin-url.js  皮肤 URL 解析、粘贴内容提取与查询参数同步
+static/scripts/preview.js   2D / 3D 交互式头颅预览
+static/scripts/upload.js    上传逻辑（按钮 / 拖放 / 粘贴）
 static/styles/index.css     CSS
 img/cap.png                 截图
 ```

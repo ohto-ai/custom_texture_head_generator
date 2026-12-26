@@ -9,20 +9,20 @@
 </head>
 <body>
     <h1><a href="./">OhtoAi - Minecraft 自定义纹理头颅生成器</a></h1>
-    <h2>适用于 Minecraft JE 1.13-1.20 (command_block)</h2>
+    <h2>适用于 Minecraft JE 1.13–1.21.x（NBT / 物品组件）</h2>
     <div id="content-container">
         <label for="target">Give目标:</label>
         <input type="text" id="target" placeholder="请输入Give的目标 (默认@p)" value="@p">
 
         <label for="skin_url">皮肤纹理URL:</label>
         <div class="skin-url-row">
-            <input type="text" id="skin_url" placeholder="请输入皮肤纹理的URL">
+            <input type="text" id="skin_url" placeholder="请输入皮肤纹理URL，或粘贴纹理Value / JSON">
             <label class="file" id="file_upload" hidden>
                 上传本地皮肤
                 <input type="file" id="fileUpload" accept="image/png">
             </label>
         </div>
-        <p><i>由于客户端信任白名单，请使用textures.minecraft.net域名下的纹理链接，否则可能无法在客户端正常显示</i></p>
+        <p class="url-note" id="url-note">由于客户端信任白名单，请使用textures.minecraft.net域名下的纹理链接，否则可能无法在客户端正常显示</p>
 
         <label for="name">玩家名称:</label>
         <input type="text" id="name" placeholder="玩家 (可选)">
@@ -33,14 +33,26 @@
             <option value="true">是</option>
         </select>
 
+        <label for="version">Minecraft 版本:</label>
+        <select id="version">
+            <option value="legacy">1.13–1.20（NBT）</option>
+            <option value="modern">1.20.5+ / 1.21（物品组件）</option>
+        </select>
+
         <div id="head-box">
             <canvas id="head-preview" width="64" height="64"></canvas>
             <div id="head-container"></div>
+            <div class="preview-status" id="preview-status" role="status" hidden></div>
+            <div class="preview-controls" id="preview-controls" hidden>
+                <button type="button" id="toggle-rotation" aria-pressed="true">自动旋转：开</button>
+                <button type="button" id="reset-view">重置视角</button>
+            </div>
         </div>
 
         <div class="output" id="output">指令将在此处显示</div>
         <button type="button" class="copy-btn" id="copy-btn">复制指令</button>
     </div>
+    <div class="drop-overlay" id="drop-overlay" hidden>松开以上传 PNG 皮肤</div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script type="module" src="scripts/app.js"></script>
 </body>

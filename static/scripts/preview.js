@@ -24,6 +24,10 @@ const HAT_UV_MAP = scaleUv([
   [7, 7], [8, 7], [7, 6], [8, 6], // -z 背面
 ]);
 
+const MIN_ZOOM = 0.6;
+const MAX_ZOOM = 3;
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
 function createHeadGeometry(uvMap) {
   const geometry = new THREE.BoxGeometry();
   const uv = geometry.attributes.uv;
@@ -34,17 +38,45 @@ function createHeadGeometry(uvMap) {
   return geometry;
 }
 
-export function createPreview(container, canvas) {
+export function createPreview({
+  canvas,
+  container,
+  statusElement,
+  controlsElement,
+  rotateButton,
+  resetButton,
+}) {
   const ctx = canvas.getContext('2d');
+
+  const prefersReducedMotion =
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   let renderer = null;
   let scene = null;
   let camera = null;
   let material = null;
-  let head = null;
-  let headOuter = null;
+  let headGroup = null;
   let texture = null;
   let loadToken = 0;
+  let autoRotate = !prefersReducedMotion;
+  let needsRender = true;
+  let running = false;
+  let rafId = 0;
+  let inView = true;
+  let pageVisible = !document.hidden;
+  const pointers = new Map();
+  let pinchDistance = 0;
+
+  function setStatus(message) {
+    if (!statusElement) return;
+    statusElement.textContent = message || '';
+    statusElement.hidden = !message;
+  }
+
+  function requestRender() {
+    needsRender = true;
+  }
 
   function clearFacePreview() {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -60,14 +92,140 @@ export function createPreview(container, canvas) {
     ctx.drawImage(image, unit * 5, unit, unit, unit, 0, 0, canvas.width, canvas.height);
   }
 
+  function shouldRun() {
+    return Boolean(renderer) && inView && pageVisible;
+  }
+
   function animate() {
-    requestAnimationFrame(animate);
-    if (head && head.visible) {
-      head.rotation.y += 0.01;
-      headOuter.rotation.y += 0.01;
+    if (!running) return;
+    if (headGroup && headGroup.visible && autoRotate && pointers.size === 0) {
+      headGroup.rotation.y += 0.01;
+      needsRender = true;
     }
-    if (renderer) {
+    if (needsRender) {
       renderer.render(scene, camera);
+      needsRender = false;
+    }
+    rafId = requestAnimationFrame(animate);
+  }
+
+  function syncLoop() {
+    if (shouldRun()) {
+      if (!running) {
+        running = true;
+        needsRender = true;
+        rafId = requestAnimationFrame(animate);
+      }
+    } else if (running) {
+      running = false;
+      cancelAnimationFrame(rafId);
+    }
+  }
+
+  function updateRotateButton() {
+    if (!rotateButton) return;
+    rotateButton.textContent = autoRotate ? '自动旋转：开' : '自动旋转：关';
+    rotateButton.setAttribute('aria-pressed', String(autoRotate));
+  }
+
+  function setZoom(value) {
+    camera.zoom = clamp(value, MIN_ZOOM, MAX_ZOOM);
+    camera.updateProjectionMatrix();
+    requestRender();
+  }
+
+  function pointerDistance() {
+    const values = Array.from(pointers.values());
+    if (values.length < 2) return 0;
+    return Math.hypot(values[0].x - values[1].x, values[0].y - values[1].y);
+  }
+
+  function bindControls() {
+    const dom = renderer.domElement;
+
+    dom.addEventListener('pointerdown', (event) => {
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      try {
+        dom.setPointerCapture?.(event.pointerId);
+      } catch {
+        // 某些环境下指针捕获不可用，不影响拖拽
+      }
+      if (pointers.size === 2) pinchDistance = pointerDistance();
+      event.preventDefault();
+    });
+
+    dom.addEventListener('pointermove', (event) => {
+      const previous = pointers.get(event.pointerId);
+      if (!previous) return;
+      const dx = event.clientX - previous.x;
+      const dy = event.clientY - previous.y;
+      pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+      if (pointers.size === 1) {
+        headGroup.rotation.y += dx * 0.01;
+        headGroup.rotation.x = clamp(
+          headGroup.rotation.x + dy * 0.01,
+          -Math.PI / 2,
+          Math.PI / 2,
+        );
+        requestRender();
+      } else if (pointers.size === 2) {
+        const distance = pointerDistance();
+        if (pinchDistance > 0 && distance > 0) {
+          setZoom(camera.zoom * (distance / pinchDistance));
+        }
+        pinchDistance = distance;
+      }
+    });
+
+    const endPointer = (event) => {
+      pointers.delete(event.pointerId);
+      if (pointers.size < 2) pinchDistance = 0;
+      try {
+        if (dom.hasPointerCapture?.(event.pointerId)) {
+          dom.releasePointerCapture(event.pointerId);
+        }
+      } catch {
+        // 忽略释放捕获失败
+      }
+      requestRender();
+    };
+    dom.addEventListener('pointerup', endPointer);
+    dom.addEventListener('pointercancel', endPointer);
+
+    dom.addEventListener(
+      'wheel',
+      (event) => {
+        event.preventDefault();
+        setZoom(camera.zoom * Math.exp(-event.deltaY * 0.001));
+      },
+      { passive: false },
+    );
+
+    rotateButton?.addEventListener('click', () => {
+      autoRotate = !autoRotate;
+      updateRotateButton();
+      syncLoop();
+    });
+
+    resetButton?.addEventListener('click', () => {
+      headGroup.rotation.set(0, 0, 0);
+      setZoom(1);
+    });
+  }
+
+  function initVisibility() {
+    document.addEventListener('visibilitychange', () => {
+      pageVisible = !document.hidden;
+      syncLoop();
+    });
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver((entries) => {
+        inView = entries.some((entry) => entry.isIntersecting);
+        syncLoop();
+      });
+      observer.observe(container);
     }
   }
 
@@ -81,24 +239,30 @@ export function createPreview(container, canvas) {
       container.appendChild(renderer.domElement);
 
       material = new THREE.MeshBasicMaterial({ transparent: true });
-      head = new THREE.Mesh(createHeadGeometry(HEAD_UV_MAP), material);
-      headOuter = new THREE.Mesh(createHeadGeometry(HAT_UV_MAP), material);
+      const head = new THREE.Mesh(createHeadGeometry(HEAD_UV_MAP), material);
+      const headOuter = new THREE.Mesh(createHeadGeometry(HAT_UV_MAP), material);
       headOuter.scale.set(1.1, 1.1, 1.1);
-      head.visible = false;
-      headOuter.visible = false;
-      scene.add(head, headOuter);
+      headGroup = new THREE.Group();
+      headGroup.add(head, headOuter);
+      headGroup.visible = false;
+      scene.add(headGroup);
 
       camera.position.set(1.5, 1.5, 2.5);
       camera.lookAt(0, 0, 0);
-      requestAnimationFrame(animate);
+
+      bindControls();
+      if (controlsElement) controlsElement.hidden = false;
+      updateRotateButton();
+      initVisibility();
+      syncLoop();
     } catch (error) {
       console.warn('WebGL 不可用，已禁用 3D 预览', error);
       renderer = null;
       scene = null;
       camera = null;
       material = null;
-      head = null;
-      headOuter = null;
+      headGroup = null;
+      if (controlsElement) controlsElement.hidden = true;
     }
   }
 
@@ -117,14 +281,13 @@ export function createPreview(container, canvas) {
     material.map = texture;
     if (needsRecompile) material.needsUpdate = true;
 
-    head.visible = true;
-    headOuter.visible = true;
+    headGroup.visible = true;
+    requestRender();
   }
 
   function reset3D() {
     if (!renderer) return;
-    head.visible = false;
-    headOuter.visible = false;
+    headGroup.visible = false;
     if (texture) {
       texture.dispose();
       texture = null;
@@ -133,6 +296,7 @@ export function createPreview(container, canvas) {
       material.map = null;
       material.needsUpdate = true;
     }
+    requestRender();
   }
 
   /**
@@ -144,9 +308,11 @@ export function createPreview(container, canvas) {
     if (!href) {
       clearFacePreview();
       reset3D();
+      setStatus(null);
       return;
     }
 
+    setStatus('加载中…');
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.decoding = 'async';
@@ -154,11 +320,13 @@ export function createPreview(container, canvas) {
       if (token !== loadToken) return;
       drawFacePreview(image);
       applyTexture(image);
+      setStatus(null);
     };
     image.onerror = () => {
       if (token !== loadToken) return;
       clearFacePreview();
       reset3D();
+      setStatus('纹理加载失败：链接无法访问或不允许跨域加载');
       console.warn('皮肤纹理加载失败:', href);
     };
     image.src = href;
