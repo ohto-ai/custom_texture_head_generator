@@ -1,30 +1,32 @@
-function uploadSkin() {
-    const fileInput = document.getElementById('fileUpload');
-    const file = fileInput.files[0];
-    if (file && file.type === "image/png") {
-        const formData = new FormData();
-        formData.append('file', file);
+export function initUpload({ fileInput, onUploaded }) {
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files?.[0];
+    if (!file) return;
 
-        fetch('/upload', {
-            method: 'POST',
-            body: formData
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                const site_url = window.location.toString().match(/(http|https):\/\/[^/]+/)[0];
-                document.getElementById('skin_url').value = `${site_url}${data.url}`;
-                updateHeadPreview();
-            } else {
-                alert('上传失败: ' + data.message);
-            }
-        })
-        .catch(error => {
-            console.error('Error uploading file:', error);
-            alert('上传出现错误，请重试。');
-        });
-    } else {
-        alert('请选择一个有效的PNG文件。');
+    const looksLikePng = file.type === 'image/png' || /\.png$/i.test(file.name);
+    if (!looksLikePng) {
+      alert('请选择一个有效的PNG文件。');
+      fileInput.value = '';
+      return;
     }
-}
 
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const response = await fetch('/upload', { method: 'POST', body: formData });
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && data.success && typeof data.url === 'string') {
+        onUploaded(new URL(data.url, window.location.origin).href);
+      } else {
+        alert('上传失败: ' + (data.message || `HTTP ${response.status}`));
+      }
+    } catch (error) {
+      console.error('Error uploading file:', error);
+      alert('上传出现错误，请重试。');
+    } finally {
+      // 重置以便可以再次选择同一个文件
+      fileInput.value = '';
+    }
+  });
+}

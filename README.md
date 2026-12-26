@@ -7,7 +7,7 @@
 ## 功能
 
 - 输入目标选择器（默认 `@p`）、玩家名、皮肤纹理 URL
-- 上传本地 PNG 皮肤，服务端按 MD5 去重保存并返回可访问的纹理地址
+- 上传本地 PNG 皮肤，按 MD5 去重保存到 Cloudflare R2 并返回可访问的纹理地址
 - 使用 three.js 实时预览头颅 3D 模型
 - 生成原版 / Paper 两种 `give` 命令
 - 一键复制命令
@@ -19,57 +19,102 @@
 
 > 由于 Minecraft 客户端的纹理信任白名单，纹理链接最好使用 `textures.minecraft.net` 域名下的地址；使用自建域名时，部分客户端可能无法显示纹理。
 
-## 本地运行
+## 架构
+
+整个站点部署在 Cloudflare Workers 上：
+
+- **前端静态资源**（`static/`）由 Workers Static Assets 直接托管
+- **Worker**（`worker/src/index.js`）处理 API 路由：
+  - `POST /upload`：校验 PNG 后计算 MD5，写入 R2（binding `SKINS`，bucket `mc-head-skins`）
+  - `GET /texture/<md5>.png`：从 R2 读取纹理，带长期不可变缓存
+  - `GET/POST /health_check`：健康检查
+- 静态资源未命中且不属于上述路由的请求由 Worker 返回 404
+
+## 本地开发
 
 ### 环境要求
 
-- Python 3.8+
-- Flask
+- Node.js 20+
 - 支持 WebGL 的现代浏览器
 
 ```bash
-pip install flask
-python main.py
+npm install
+npm run dev
 ```
 
-打开 <http://localhost:8050/>。
+打开终端提示的地址（默认 <http://localhost:8787/>）。本地开发时 R2 会使用本地模拟存储，无需提前创建 bucket。
 
-### 关于上传目录
+### 预览生产环境配置
 
-`main.py` 中的上传目录默认是 Linux 服务器路径：
-
-```python
-UPLOAD_FOLDER = '/opt/public/mc/skins'
+```bash
+npm run deploy
 ```
 
-在本地运行时请改成可写路径（例如 `./uploads`），或提前创建 `/opt/public/mc/skins` 目录。
+## 部署到 Cloudflare
+
+首次部署前需要：
+
+1. 登录 Wrangler（或配置 `CLOUDFLARE_API_TOKEN`）：
+
+   ```bash
+   npx wrangler login
+   ```
+
+2. 创建 R2 bucket：
+
+   ```bash
+   npx wrangler r2 bucket create mc-head-skins
+   ```
+
+3. 确保 `head.mc.ohtoai.top` 所在的 `mc.ohtoai.top` 域名已托管在当前 Cloudflare 账号下。`wrangler.jsonc` 中已配置自定义域名路由，`wrangler deploy` 会自动绑定。
+
+```bash
+npx wrangler deploy
+```
+
+### GitHub Actions 自动部署
+
+仓库包含 `.github/workflows/deploy.yml`，推送到 `master` 分支时自动部署。需要在仓库 Secrets 中配置：
+
+| Secret | 说明 |
+|---|---|
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API Token，需具备 Workers Scripts 编辑、Workers R2 Storage 编辑、Workers Routes 编辑权限 |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare Account ID |
+
+### 从旧版迁移
+
+旧版 Flask 后端保存在服务器本地目录（`UPLOAD_FOLDER`）中的历史纹理不会自动迁移到 R2；如需保留，可以逐个上传到 R2：
+
+```bash
+npx wrangler r2 object put mc-head-skins/<md5>.png --file <本地文件> --content-type image/png
+```
 
 ## 接口
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| `GET` | `/` | 前端页面 |
-| `POST` | `/upload` | 上传 PNG，返回 `{ "success": true, "url": "/texture/<md5>.png" }` |
-| `GET` | `/texture/<filename>` | 获取已上传的纹理 |
+| `GET` | `/` | 前端页面（静态资源） |
+| `POST` | `/upload` | 上传 PNG（multipart 字段 `file`，最大 1 MB），返回 `{ "success": true, "url": "/texture/<md5>.png" }` |
+| `GET` | `/texture/<md5>.png` | 获取已上传的纹理 |
 | `GET` | `/health_check` | 健康检查，返回 `{ "success": true }` |
 | `GET` | `/<path>` | `static/` 下的静态资源 |
 
-上传仅接受 `.png` 文件，文件名由 MD5 生成，重复上传不会重复保存。
-
-## 部署说明
-
-- 前端是纯静态页面，可通过 GitHub Pages 或任意静态托管部署（仓库包含 `.github/workflows/static.yml`）。
-- 上传和纹理服务需要运行 `main.py` 的 Python 后端，并保证 `UPLOAD_FOLDER` 可写、可被 Web 访问。
+上传会校验 PNG 文件头与尺寸（宽高为 8 的倍数，最大 1024×1024），文件名由内容 MD5 生成，重复上传不会产生重复文件。
 
 ## 项目结构
 
 ```text
-main.py                 Flask 后端
-static/index.html       前端页面
-static/scripts/3d.js    three.js 头颅预览
-static/scripts/upload.js 上传逻辑
-static/styles/          CSS
-img/cap.png             截图
+wrangler.jsonc              Cloudflare Workers 配置
+package.json                npm 脚本与 wrangler 依赖
+worker/src/index.js         Worker 后端（上传 / 纹理 / 健康检查）
+static/index.html           前端页面
+static/scripts/app.js       页面逻辑：事件绑定、命令生成、复制、健康检查
+static/scripts/command.js   give 命令与 SNBT / Base64 构造
+static/scripts/skin-url.js  皮肤 URL 解析与查询参数同步
+static/scripts/preview.js   2D / 3D 头颅预览
+static/scripts/upload.js    上传逻辑
+static/styles/index.css     CSS
+img/cap.png                 截图
 ```
 
 ## License

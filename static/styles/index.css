@@ -1,3 +1,6 @@
+* {
+    box-sizing: border-box;
+}
 
 body {
     font-family: Arial, sans-serif;
@@ -7,22 +10,27 @@ body {
     user-select: none;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 h1 {
     text-align: center;
     color: #61dafb;
 }
 
 label {
-    font-weight: bold;  
+    font-weight: bold;
     color: #61dafb;
 }
+
 label, input, select {
     display: block;
     width: 100%;
     margin: 10px 0;
 }
+
 input[type="text"], select {
-    width: calc(100% - 20px);
     padding: 10px;
     font-size: 16px;
     border-radius: 5px;
@@ -30,13 +38,16 @@ input[type="text"], select {
     background-color: #3a3f4b;
     color: #ffffff;
 }
+
 a {
     color: #61dafb;
     text-decoration: none;
 }
-a :hover {
+
+a:hover {
     text-decoration: underline;
 }
+
 .output, .copy-btn {
     margin-top: 20px;
     padding: 15px;
@@ -45,17 +56,29 @@ a :hover {
     border: 1px solid #61dafb;
     font-size: 14px;
     color: #61dafb;
-    word-wrap: break-word;
+    word-break: break-all;
 }
+
+.output {
+    user-select: text;
+    min-height: 1.4em;
+}
+
 .copy-btn {
+    display: block;
+    width: 100%;
+    appearance: none;
     cursor: pointer;
     background-color: #61dafb;
     color: #282c34;
     text-align: center;
+    font-family: inherit;
 }
+
 .copy-btn:hover {
     background-color: #21a1f1;
 }
+
 #head-preview {
     display: block;
     margin: 20px auto;
@@ -66,7 +89,8 @@ a :hover {
 }
 
 #content-container {
-    margin: 20;
+    margin: 20px auto;
+    max-width: 720px;
 }
 
 #head-box {
@@ -75,25 +99,45 @@ a :hover {
     align-items: center;
 }
 
+.skin-url-row {
+    display: flex;
+    gap: 10px;
+    margin: 10px 0;
+}
+
+.skin-url-row input[type="text"] {
+    flex: 1;
+    width: auto;
+    margin: 0;
+}
+
 .file {
     position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: auto;
+    flex-shrink: 0;
+    margin: 0;
     background-color: #61dafb;
-    border-radius: 4px;
+    border-radius: 5px;
     padding: 4px 12px;
     overflow: hidden;
     color: #282c34;
-    text-decoration: none;
-    text-indent: 0;
+    cursor: pointer;
     line-height: 20px;
+    white-space: nowrap;
 }
+
 .file input[type="file"] {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     margin: 0;
-    right: 0;
-    top: 0;
     opacity: 0;
+    cursor: pointer;
 }
+
 .file:hover {
     background-color: #21a1f1;
-    text-decoration: none;
 }

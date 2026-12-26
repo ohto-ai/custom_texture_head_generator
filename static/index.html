@@ -4,30 +4,31 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>OhtoAi - Minecraft 自定义纹理头颅生成器</title>
+    <link rel="icon" href="favicon.ico" type="image/x-icon">
     <link rel="stylesheet" href="styles/index.css">
-    <icon href="favicon.ico" type="image/x-icon">
 </head>
 <body>
-    <h1><a href=".">OhtoAi - Minecraft 自定义纹理头颅生成器</a></h1>
+    <h1><a href="./">OhtoAi - Minecraft 自定义纹理头颅生成器</a></h1>
     <h2>适用于 Minecraft JE 1.13-1.20 (command_block)</h2>
-    <div class="#content-container">
+    <div id="content-container">
         <label for="target">Give目标:</label>
-        <input type="text" id="target" placeholder="请输入Give的目标 (默认@p)" value="@p" onchange="generateCommand()">
-    
-        <label for="skin_url">皮肤纹理URL:
-            <a id="file_upload" style="display: none;" href="javascript:fileUpload.click();" class="file">
-            上传本地皮肤<input type="file" id="fileUpload" accept="image/png" onchange="uploadSkin()" />
-            </a>
-        </label>
-        
+        <input type="text" id="target" placeholder="请输入Give的目标 (默认@p)" value="@p">
+
+        <label for="skin_url">皮肤纹理URL:</label>
+        <div class="skin-url-row">
+            <input type="text" id="skin_url" placeholder="请输入皮肤纹理的URL">
+            <label class="file" id="file_upload" hidden>
+                上传本地皮肤
+                <input type="file" id="fileUpload" accept="image/png">
+            </label>
+        </div>
         <p><i>由于客户端信任白名单，请使用textures.minecraft.net域名下的纹理链接，否则可能无法在客户端正常显示</i></p>
-        <input type="text" id="skin_url" placeholder="请输入皮肤纹理的URL" onchange="updateHeadPreview()">
-        
+
         <label for="name">玩家名称:</label>
-        <input type="text" id="name" placeholder="玩家 (可选)" onchange="generateCommand()">
-        
+        <input type="text" id="name" placeholder="玩家 (可选)">
+
         <label for="isPaper">是否为Paper端:</label>
-        <select id="isPaper" onchange="generateCommand()">
+        <select id="isPaper">
             <option value="false">否</option>
             <option value="true">是</option>
         </select>
@@ -36,179 +37,11 @@
             <canvas id="head-preview" width="64" height="64"></canvas>
             <div id="head-container"></div>
         </div>
-        
+
         <div class="output" id="output">指令将在此处显示</div>
-        <div class="copy-btn" onclick="copyCommand()">复制指令</div>
+        <button type="button" class="copy-btn" id="copy-btn">复制指令</button>
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <script src="scripts/3d.js"></script>
-    <script>
-        
-        let server_online = false;
-        function health_check(callback) {
-            fetch('health_check')
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    server_online = true;
-                }
-                callback(data)
-            })
-            .catch(error => {
-                server_online = false;
-            });
-        }
-
-        health_check(data => {
-            if (!server_online) {
-                document.getElementById('file_upload').style.display = 'none';
-            } else {
-                document.getElementById('file_upload').style.display = 'inline';
-            }
-        });
-
-        const scheme_domain = `${window.location.origin}`;
-        const scheme_domain_path = `${window.location.origin}${window.location.pathname}`;
-        function generateCommand() {
-            const target = document.getElementById('target').value.trim();
-            const skin_url = document.getElementById('skin_url').value.trim();
-            const name = document.getElementById('name').value.trim();
-            const isPaper = document.getElementById('isPaper').value === 'true';
-            let id;
-            
-            if (!skin_url) {
-                document.getElementById('output').innerText = '请填写皮肤纹理URL';
-                const location_url = new URL(window.location);
-                location_url.searchParams.delete('texture');
-                location_url.searchParams.delete('t');
-                location_url.searchParams.delete('url');
-                location_url.searchParams.delete('u');
-                window.history.pushState({}, 0, location_url);
-                return;
-            }
-
-            skinUrl = new URL(skin_url, window.location);
-            if (skinUrl.hostname == 'textures.minecraft.net') {
-                id = skinUrl.pathname.split('/').pop();
-            } else if (skinUrl.hostname == window.location.hostname && skinUrl.pathname.includes('/texture/')) {
-                id = skinUrl.pathname.split('/').pop().split('.').shift();
-            }
-
-            if (!!id) {
-                const location_url = new URL(window.location);
-                location_url.searchParams.set('texture', id);
-                location_url.searchParams.delete('t');
-                location_url.searchParams.delete('url');
-                location_url.searchParams.delete('u');
-                window.history.pushState({}, 0, location_url);
-            } else {
-                const location_url = new URL(window.location);
-                location_url.searchParams.delete('texture');
-                location_url.searchParams.delete('t');
-
-                if (skinUrl.href.startsWith(scheme_domain_path)) {
-                    short_url = skinUrl.href.substr(scheme_domain_path.length);
-                    if (short_url.startsWith('/')) {
-                        short_url = short_url.substr(1);
-                    }
-                    location_url.searchParams.set('url', short_url);
-                } else {
-                    location_url.searchParams.set('url', skin_url);
-                }
-                location_url.searchParams.delete('u');
-                window.history.pushState({}, 0, location_url);
-            }
-
-            const base64 = btoa(`{"textures":{"SKIN":{"url":"${skinUrl.href}"}}}`);
-            const name_prop = name ? `,Name:"${name}"` : '';
-            const nbtData = `{SkullOwner:{Id:[I;0,0,0,0]${name_prop},Properties:{textures:[{Value:"${base64}"}]}},display:{Lore:["{\\"text\\":\\"${scheme_domain}\\"}"]}}`;
-
-            let command;
-            if (isPaper) {
-                command = `/give ${target || '@p'} player_head 1 ${nbtData}`;
-            } else {
-                command = `/give ${target || '@p'} minecraft:player_head${nbtData}`;
-            }
-
-            document.getElementById('output').innerText = command;
-        }
-
-        function updateHeadPreview() {
-            const skin_url = document.getElementById('skin_url').value.trim();
-            if (skin_url) {
-                const img = new Image();
-                img.crossOrigin = "Anonymous";
-                img.src = skin_url;
-                img.onload = function() {
-                    const canvas = document.getElementById('head-preview');
-                    const ctx = canvas.getContext('2d');
-                    ctx.imageSmoothingEnabled = false;
-                    ctx.clearRect(0, 0, canvas.width, canvas.height);
-                    width = img.width / 8;
-                    ctx.drawImage(img, width, width, width, width, 0, 0, 64, 64);
-                    ctx.drawImage(img, width * 5, width, width, width, 0, 0, 64, 64);
-                };
-                loadSkin();
-            } else {
-                const canvas = document.getElementById('head-preview');
-                const ctx = canvas.getContext('2d');
-                ctx.clearRect(0, 0, canvas.width, canvas.height);
-                ctx.fillStyle = "#3a3f4b";
-                ctx.fillRect(0, 0, canvas.width, canvas.height);
-                resetSkin();
-            }
-            
-            generateCommand();
-        }
-
-        function copyCommand() {
-            const skin_url = document.getElementById('skin_url').value.trim();
-            if (skin_url == '') {
-                alert('请填写皮肤纹理URL');
-                return;
-            }
-            generateCommand();
-            const output = document.getElementById('output').innerText;
-            skinUrl = new URL(skin_url, window.location);
-            if (skinUrl.hostname != 'textures.minecraft.net') {
-                alert('非textures.minecraft.net域名下的纹理链接，可能无法被客户端信任');
-            }
-
-            var textarea = document.createElement('textarea');
-            document.body.appendChild(textarea);
-            textarea.style.position = 'fixed';
-            textarea.style.clip = 'rect(0 0 0 0)';
-            textarea.style.top = '10px';
-            textarea.value = output;
-            textarea.select();
-            document.execCommand('copy', true);
-            document.body.removeChild(textarea);
-
-            const copyBtn = document.querySelector('.copy-btn');
-            copyBtn.innerText = '复制成功';
-            setTimeout(() => {
-                copyBtn.innerText = '复制指令';
-            }, 2000);
-        }
-
-        function init(){
-            const location_url = new URL(window.location);
-            const texture = location_url.searchParams.get('texture') || location_url.searchParams.get('t');
-            const input_url = location_url.searchParams.get('url') || location_url.searchParams.get('u') || "ohtoai.png";
-            if (texture) {
-                if (texture.length == 64) {
-                    document.getElementById('skin_url').value = `https://textures.minecraft.net/texture/${texture}`;
-                } else {
-                    document.getElementById('skin_url').value = `${scheme_domain_path}texture/${texture}.png`;
-                }
-            } else {
-                document.getElementById('skin_url').value = input_url;
-            }
-            updateHeadPreview();
-        }
-
-        init();
-    </script>
-    <script src="scripts/upload.js"></script>
+    <script type="module" src="scripts/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mc-head",
+  "main": "worker/src/index.js",
+  "compatibility_date": "2025-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // 静态资源目录：匹配到的文件由 Workers Static Assets 直接返回，
+  // 其余请求（/upload、/texture/*、/health_check）进入 Worker
+  "assets": {
+    "directory": "./static",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none"
+  },
+  "r2_buckets": [
+    {
+      "binding": "SKINS",
+      "bucket_name": "mc-head-skins"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "head.mc.ohtoai.top",
+      "custom_domain": true
+    }
+  ],
+  "observability": {
+    "enabled": true
+  }
+}
